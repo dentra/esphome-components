@@ -1,0 +1,7 @@
+packages:
+  common: !include ../common/bk72xx.yaml
+
+backup:
+  auth:
+    username: backup
+    password: backup

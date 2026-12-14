@@ -24,7 +24,7 @@ static inline const char *get_signal_bars(int rssi) {
   return "poor";
 }
 
-bool MiBeaconTracker::parse_device(const esp32_ble_tracker::ESPBTDevice &device) {
+bool MiBeaconTracker::parse_device(const ble_device_base::ESPBTDevice &device) {
   bool processed = false;
   for (auto &service_data : device.get_service_datas()) {
     if (service_data.uuid.contains(0x95, 0xFE)) {
@@ -34,10 +34,12 @@ bool MiBeaconTracker::parse_device(const esp32_ble_tracker::ESPBTDevice &device)
   return false;
 }
 
-bool MiBeaconTracker::parse_mibeacon_(const esp32_ble_tracker::ESPBTDevice &device,
+bool MiBeaconTracker::parse_mibeacon_(const ble_device_base::ESPBTDevice &device,
                                       const std::vector<uint8_t> &raw) const {
   if (raw.size() < sizeof(RawMiBeaconHeader)) {
-    ESP_LOGW(TAG, "Invalid MiBeacon data size: %s", format_hex_pretty(raw).c_str());
+    char raw_buf[format_hex_pretty_size(32)];
+    format_hex_pretty_to(raw_buf, sizeof(raw_buf), raw.data(), raw.size());
+    ESP_LOGW(TAG, "Invalid MiBeacon data size: %s", raw_buf);
     return false;
   }
 
@@ -49,17 +51,25 @@ bool MiBeaconTracker::parse_mibeacon_(const esp32_ble_tracker::ESPBTDevice &devi
   }
 
   if (mib.frame_control.version < 2) {
+    char raw_buf[format_hex_pretty_size(32)];
+    format_hex_pretty_to(raw_buf, sizeof(raw_buf), raw.data(), raw.size());
     ESP_LOGW(TAG, "MiBeacon is using old data format %" PRIu8 ": %s", mib.frame_control.version,
-             format_hex_pretty(raw).c_str());
+             raw_buf);
     return false;
   }
 
   auto data = raw.data() + sizeof(RawMiBeaconHeader);
 
   if (mib.frame_control.mac_include) {
+#ifdef USE_ESP32
     mib.mac_address =
         (*reinterpret_cast<const uint64_t *>(data)) & 0x0000FFFFFFFFFFFFul;  // mac address 6 bytes + 2 bytes for uint64
-    data = data + sizeof(esp_bd_addr_t);
+#else
+    // Non-ESP32 controllers (BK72xx etc.) deliver MAC bytes LSB-first;
+    // convert to the uint64 layout ESP32's address_uint64() produces.
+    mib.mac_address = ble_device_base::mac_lsb_first_to_uint64(data);
+#endif
+    data = data + 6;  // esp_bd_addr_t is 6 bytes (MAC)
 
     if (mib.mac_address != device.address_uint64()) {
       MIOT_LOGW(TAG, "Device MAC address doesn't match mibeacon MAC address %12" PRIX64, device.address_uint64(),
@@ -124,18 +134,24 @@ bool MiBeaconTracker::parse_mibeacon_(const esp32_ble_tracker::ESPBTDevice &devi
 
 #if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_DEBUG
   if (!processed) {
-    ESP_LOGD(TAG, "Got MiBeacon: %s", format_hex_pretty(raw).c_str());
+    char raw_buf[format_hex_pretty_size(64)];
+    format_hex_pretty_to(raw_buf, sizeof(raw_buf), raw.data(), raw.size());
+    ESP_LOGD(TAG, "Got MiBeacon: %s", raw_buf);
     const int rssi = device.get_rssi();
+    char addr_buf[ble_device_base::ESPBTDevice::MAC_ADDRESS_PRETTY_BUFFER_SIZE];
+    device.address_str_to(addr_buf);
     ESP_LOGD(TAG, "  %s [%04X]%s %s RSSI=%d (%s)", device.get_name().c_str(), mib.product_id,
-             mib.is_encrypted() ? " (encrypted)" : "", device.address_str().c_str(), rssi, get_signal_bars(rssi));
+             mib.is_encrypted() ? " (encrypted)" : "", addr_buf, rssi, get_signal_bars(rssi));
     if (mib.frame_control.solicited) {
       ESP_LOGD(TAG, "  Requesting for registration and binding");
     }
     if (mib.has_object()) {
+      char obj_buf[format_hex_pretty_size(sizeof(RawBLEObject))];
+      format_hex_pretty_to(obj_buf, mib.object.data);
       if (mib.is_encrypted() && mib.object.id == MIID_UNKNOWN) {
-        ESP_LOGD(TAG, "  Data: %s", format_hex_pretty(mib.object.data).c_str());
+        ESP_LOGD(TAG, "  Data: %s", obj_buf);
       } else {
-        ESP_LOGD(TAG, "  Object[%04X]: %s", mib.object.id, format_hex_pretty(mib.object.data).c_str());
+        ESP_LOGD(TAG, "  Object[%04X]: %s", mib.object.id, obj_buf);
       }
     }
   }
@@ -159,8 +175,12 @@ bool MiotListener::process_mibeacon(const MiBeacon &mib) {
     return false;
   }
 
+#if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE
+  char obj_buf[format_hex_pretty_size(sizeof(RawBLEObject))];
+  format_hex_pretty_to(obj_buf, mib.object.data);
   MIOT_LOGV(TAG, "[%04X] Processing Object[%04X]: %s", this->address_, mib.product_id, mib.object.id,
-            format_hex_pretty(mib.object.data).c_str());
+            obj_buf);
+#endif
   return this->process_object_(mib.object);
 }
 
@@ -178,7 +198,9 @@ bool MiotListener::process_unhandled_(const miot::BLEObject &obj) {
   if (obj.data.size() == 1) {
     s = str_sprintf("%u (0x%x)", obj.data[0], obj.data[0]);
   } else {
-    s = format_hex_pretty(obj.data);
+    char buf[format_hex_pretty_size(sizeof(RawBLEObject))];
+    format_hex_pretty_to(buf, obj.data);
+    s = buf;
   }
   MIOT_LOGW(TAG, "[%04X] Unhandled object attribute: %04X, value: %s", this->address_, this->product_id_, obj.id,
             s.c_str());
@@ -234,7 +256,9 @@ void MiotComponent::dump_config_(const char *TAG, const char *product_code) cons
   const uint8_t *mac = mac_reverse(this->address_);
   ESP_LOGCONFIG(TAG, "  MAC: " MIOT_ADDR_STR, MIOT_ADDR_HEX_REVERSE(mac));
   if (this->has_bindkey()) {
-    ESP_LOGCONFIG(TAG, "  Bindkey: %s", format_hex_pretty(this->bindkey_, sizeof(bindkey_t)).c_str());
+    char bindkey_buf[format_hex_pretty_size(sizeof(bindkey_t))];
+    format_hex_pretty_to(bindkey_buf, sizeof(bindkey_buf), this->bindkey_, sizeof(bindkey_t));
+    ESP_LOGCONFIG(TAG, "  Bindkey: %s", bindkey_buf);
   }
   LOG_SENSOR("  ", "Battery Level", this->battery_level_);
   LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
