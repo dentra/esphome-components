@@ -1,13 +1,13 @@
 #pragma once
 
-#include "esphome/components/esp32_ble_tracker/esp32_ble_tracker.h"
+#include "esphome/components/ble_device_base/ble_device.h"
 #include "esphome/core/automation.h"
 #include "miot.h"
 
 namespace esphome {
 namespace miot {
 
-using namespace esp32_ble_tracker;
+using namespace ble_device_base;
 
 class MiotAdvertiseTrigger : public Trigger<const BLEObject &>, public MiotListener {
  public:

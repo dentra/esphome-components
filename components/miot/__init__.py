@@ -5,8 +5,7 @@ import esphome.config_validation as cv
 from esphome import automation
 from esphome.components import (
     binary_sensor,
-    esp32,
-    esp32_ble_tracker,
+    ble_device_base,
     sensor,
     text_sensor,
 )
@@ -23,11 +22,11 @@ from esphome.const import (
     DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_VOLTAGE,
     ENTITY_CATEGORY_DIAGNOSTIC,
+    PLATFORM_BK72XX,
     PLATFORM_ESP32,
     STATE_CLASS_MEASUREMENT,
     UNIT_PERCENT,
     UNIT_VOLT,
-    __version__ as ESPHOME_VERSION,
 )
 from esphome.core import Lambda
 from esphome.cpp_types import Component
@@ -35,8 +34,8 @@ from esphome.cpp_types import Component
 from .. import xiaomi_account  # pylint: disable=relative-beyond-top-level
 
 CODEOWNERS = ["@dentra"]
-ESP_PLATFORMS = [PLATFORM_ESP32]
-AUTO_LOAD = ["esp32_ble_tracker", "sensor"]
+ESP_PLATFORMS = [PLATFORM_ESP32, PLATFORM_BK72XX]
+AUTO_LOAD = ["ble_device_base", "sensor"]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,7 +47,7 @@ CONF_DEBUG = "debug"
 
 miot_ns = cg.esphome_ns.namespace("miot")
 MiBeaconTracker = miot_ns.class_(
-    "MiBeaconTracker", esp32_ble_tracker.ESPBTDeviceListener, Component
+    "MiBeaconTracker", ble_device_base.ESPBTDeviceListener, Component
 )
 MiotListener = miot_ns.class_("MiotListener")
 MiotComponent = miot_ns.class_("MiotComponent", MiotListener, Component)
@@ -64,7 +63,7 @@ MIOT_BLE_DEVICE_CORE_SCHEMA = (
             cv.Required(CONF_MAC_ADDRESS): cv.mac_address,
         }
     )
-    .extend(esp32_ble_tracker.ESP_BLE_DEVICE_SCHEMA)
+    .extend(ble_device_base.BLE_DEVICE_SCHEMA)
     .extend(cv.COMPONENT_SCHEMA)
     .extend(xiaomi_account.BINDKEY_SCHEMA)
 )
@@ -90,7 +89,7 @@ CONFIG_SCHEMA = (
             ),
         }
     )
-    .extend(esp32_ble_tracker.ESP_BLE_DEVICE_SCHEMA)
+    .extend(ble_device_base.BLE_DEVICE_SCHEMA)
     .extend(cv.COMPONENT_SCHEMA)
     .extend(xiaomi_account.XIAOMI_ACCOUNT_SCHEMA)
 )
@@ -173,10 +172,7 @@ async def to_code(config):
     """Code generation entry point"""
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
-    await esp32_ble_tracker.register_ble_device(var, config)
-    # MiBeacon decryption uses mbedtls_ccm_*
-    if cv.Version.parse(ESPHOME_VERSION) >= cv.Version.parse("2026.10.0"):
-        esp32.require_mbedtls_tls_extras(["CONFIG_MBEDTLS_CCM_C"])
+    await ble_device_base.register_ble_device(var, config)
 
     for conf in config.get(CONF_ON_MIOT_ADVERTISE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID])

@@ -5,12 +5,16 @@
 #include <cinttypes>
 
 #include "esphome/core/component.h"
-#include "esphome/components/esp32_ble_tracker/esp32_ble_tracker.h"
+#include "esphome/components/ble_device_base/ble_device.h"
 #include "esphome/components/sensor/sensor.h"
 
 #include "miot_spec.h"
 #include "miot_object.h"
 #include "miot_utils.h"
+
+#ifndef ESP_BD_ADDR_STR
+#define ESP_BD_ADDR_STR "%02x:%02x:%02x:%02x:%02x:%02x"
+#endif
 
 namespace esphome {
 namespace miot {
@@ -50,15 +54,15 @@ struct MiBeacon {
 
 class MiotListener;
 
-class MiBeaconTracker : public esp32_ble_tracker::ESPBTDeviceListener, public Component {
+class MiBeaconTracker : public ble_device_base::ESPBTDeviceListener, public Component {
  public:
-  bool parse_device(const esp32_ble_tracker::ESPBTDevice &device) override;
+  bool parse_device(const ble_device_base::ESPBTDevice &device) override;
   void register_listener(MiotListener *listener) { this->listeners_.push_back(listener); }
 
  protected:
   std::vector<MiotListener *> listeners_{};
 
-  bool parse_mibeacon_(const esp32_ble_tracker::ESPBTDevice &device, const std::vector<uint8_t> &data) const;
+  bool parse_mibeacon_(const ble_device_base::ESPBTDevice &device, const std::vector<uint8_t> &data) const;
 };
 
 class MiotListener {

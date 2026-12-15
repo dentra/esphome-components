@@ -1,9 +1,10 @@
 #pragma once
 
+#if defined(USE_ESP32) || defined(USE_LIBRETINY)
+
 #include "esphome/core/component.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
-#include "esphome/components/esp32_ble_tracker/esp32_ble_tracker.h"
 #include "../miot/miot.h"
 
 namespace esphome {
@@ -36,3 +37,5 @@ class MiotCGPR1 : public miot::MiotComponent, public binary_sensor::BinarySensor
 
 }  // namespace miot_cgpr1
 }  // namespace esphome
+
+#endif  // USE_ESP32 || USE_LIBRETINY

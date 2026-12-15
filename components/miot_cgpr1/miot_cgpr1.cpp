@@ -1,3 +1,5 @@
+#if defined(USE_ESP32) || defined(USE_LIBRETINY)
+
 #include "esphome/core/log.h"
 #include "miot_cgpr1.h"
 
@@ -78,3 +80,5 @@ bool MiotCGPR1::process_object_(const miot::BLEObject &obj) {
 
 }  // namespace miot_cgpr1
 }  // namespace esphome
+
+#endif  // USE_ESP32 || USE_LIBRETINY

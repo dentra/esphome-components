@@ -1,0 +1,5 @@
+packages:
+  base: !include base.yaml
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
