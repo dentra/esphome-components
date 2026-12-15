@@ -1,7 +1,0 @@
-# esphome: <2026.3.0
-packages:
-  common: !include ../common/bk72xx.yaml
-
-otax:
-  enabled:
-    name: OTA

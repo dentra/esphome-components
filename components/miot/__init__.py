@@ -6,7 +6,6 @@ from esphome import automation
 from esphome.components import (
     binary_sensor,
     ble_device_base,
-    esp32,
     sensor,
     text_sensor,
 )
@@ -28,9 +27,8 @@ from esphome.const import (
     STATE_CLASS_MEASUREMENT,
     UNIT_PERCENT,
     UNIT_VOLT,
-    __version__ as ESPHOME_VERSION,
 )
-from esphome.core import CORE, Lambda
+from esphome.core import Lambda
 from esphome.cpp_types import Component
 
 from .. import xiaomi_account  # pylint: disable=relative-beyond-top-level
@@ -175,9 +173,6 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await ble_device_base.register_ble_device(var, config)
-    # MiBeacon decryption uses mbedtls_ccm_*
-    if CORE.is_esp32 and cv.Version.parse(ESPHOME_VERSION) >= cv.Version.parse("2026.10.0"):
-        esp32.require_mbedtls_tls_extras(["CONFIG_MBEDTLS_CCM_C"])
 
     for conf in config.get(CONF_ON_MIOT_ADVERTISE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID])

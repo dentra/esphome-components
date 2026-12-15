@@ -1,6 +1,5 @@
 #include "esphome/core/alloc_helpers.h"
 #include "esphome/core/log.h"
-#include "mbedtls/ccm.h"
 #include "inttypes.h"
 
 #include "miot.h"
